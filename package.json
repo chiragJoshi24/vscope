@@ -1,0 +1,223 @@
+{
+  "name": "vscope",
+  "displayName": "Scope",
+  "description": "Telescope-style live grep and file finder for VS Code, in the native picker, with Vim-style insert and normal modes.",
+  "publisher": "chirag",
+  "version": "0.2.0",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "vscope.liveGrep",
+        "title": "Scope: Live Grep"
+      },
+      {
+        "command": "vscope.findFiles",
+        "title": "Scope: Find Files"
+      },
+      {
+        "command": "vscope.grepWord",
+        "title": "Scope: Grep Word Under Cursor"
+      },
+      {
+        "command": "vscope.resume",
+        "title": "Scope: Resume Last Search"
+      },
+      {
+        "command": "vscope.next",
+        "title": "Scope (picker): next"
+      },
+      {
+        "command": "vscope.prev",
+        "title": "Scope (picker): prev"
+      },
+      {
+        "command": "vscope.pageDown",
+        "title": "Scope (picker): pageDown"
+      },
+      {
+        "command": "vscope.pageUp",
+        "title": "Scope (picker): pageUp"
+      },
+      {
+        "command": "vscope.first",
+        "title": "Scope (picker): first"
+      },
+      {
+        "command": "vscope.last",
+        "title": "Scope (picker): last"
+      },
+      {
+        "command": "vscope.normalMode",
+        "title": "Scope (picker): normalMode"
+      },
+      {
+        "command": "vscope.insertMode",
+        "title": "Scope (picker): insertMode"
+      },
+      {
+        "command": "vscope.open",
+        "title": "Scope (picker): open"
+      },
+      {
+        "command": "vscope.openSplit",
+        "title": "Scope (picker): openSplit"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "cmd+shift+f",
+        "command": "vscope.liveGrep",
+        "when": "!terminalFocus && !vscope.active"
+      },
+      {
+        "key": "ctrl+shift+f",
+        "command": "vscope.liveGrep",
+        "when": "!terminalFocus && !vscope.active && !isMac"
+      },
+      {
+        "key": "escape",
+        "command": "vscope.normalMode",
+        "when": "vscope.active && inQuickOpen && !vscope.normalMode"
+      },
+      {
+        "key": "j",
+        "command": "vscope.next",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "k",
+        "command": "vscope.prev",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "shift+g",
+        "command": "vscope.last",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "ctrl+d",
+        "command": "vscope.pageDown",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "ctrl+u",
+        "command": "vscope.pageUp",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "ctrl+j",
+        "command": "vscope.next",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "ctrl+k",
+        "command": "vscope.prev",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "ctrl+n",
+        "command": "vscope.next",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "ctrl+p",
+        "command": "vscope.prev",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "ctrl+enter",
+        "command": "vscope.open",
+        "when": "vscope.active && inQuickOpen"
+      }
+    ],
+    "configuration": {
+      "title": "Scope",
+      "properties": {
+        "vscope.maxResults": {
+          "type": "number",
+          "default": 1000,
+          "description": "Maximum number of live grep matches to collect."
+        },
+        "vscope.startInNormalMode": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open the picker in normal mode instead of insert mode."
+        },
+        "vscope.extraRipgrepArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Extra arguments passed to ripgrep, e.g. [\"--hidden\", \"--glob=!.git\"]."
+        }
+      }
+    },
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "vscope.next",
+          "when": "false"
+        },
+        {
+          "command": "vscope.prev",
+          "when": "false"
+        },
+        {
+          "command": "vscope.pageDown",
+          "when": "false"
+        },
+        {
+          "command": "vscope.pageUp",
+          "when": "false"
+        },
+        {
+          "command": "vscope.first",
+          "when": "false"
+        },
+        {
+          "command": "vscope.last",
+          "when": "false"
+        },
+        {
+          "command": "vscope.normalMode",
+          "when": "false"
+        },
+        {
+          "command": "vscope.insertMode",
+          "when": "false"
+        },
+        {
+          "command": "vscope.open",
+          "when": "false"
+        },
+        {
+          "command": "vscope.openSplit",
+          "when": "false"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license -o vscope.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}
