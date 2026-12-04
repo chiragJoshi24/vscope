@@ -205,7 +205,49 @@
           "when": "false"
         }
       ]
-    }
+    },
+    "colors": [
+      {
+        "id": "vscope.lineBackground",
+        "description": "Background of the matched line while previewing a Scope result.",
+        "defaults": {
+          "dark": "#0a84ff38",
+          "light": "#0a84ff26",
+          "highContrast": "#0a84ff55",
+          "highContrastLight": "#0a84ff40"
+        }
+      },
+      {
+        "id": "vscope.lineBorder",
+        "description": "Bar at the left of the matched line, and its mark in the scrollbar.",
+        "defaults": {
+          "dark": "#0a84ff",
+          "light": "#0a84ff",
+          "highContrast": "#0a84ff",
+          "highContrastLight": "#0a84ff"
+        }
+      },
+      {
+        "id": "vscope.matchBackground",
+        "description": "Background of the matched text while previewing a Scope result.",
+        "defaults": {
+          "dark": "#ffd60a80",
+          "light": "#ffcc0099",
+          "highContrast": "#ffd60a99",
+          "highContrastLight": "#ffcc0099"
+        }
+      },
+      {
+        "id": "vscope.matchBorder",
+        "description": "Border around the matched text while previewing a Scope result.",
+        "defaults": {
+          "dark": "#ffd60a",
+          "light": "#e0a800",
+          "highContrast": "#ffd60a",
+          "highContrastLight": "#e0a800"
+        }
+      }
+    ]
   },
   "scripts": {
     "build": "node build.mjs",

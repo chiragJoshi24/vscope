@@ -163,7 +163,6 @@ class Picker {
     qp.matchOnDescription = false;
     qp.matchOnDetail = false;
     (qp as any).sortByLabel = false; // keep ripgrep / fuzzy order
-    qp.keepScrollPosition = true;
     qp.value = query;
 
     qp.onDidChangeValue((v) => this.onValue(v));
@@ -196,7 +195,7 @@ class Picker {
     this.frozen = this.qp.value;
     vscode.commands.executeCommand("setContext", CTX_NORMAL, on);
     const name = this.kind === "grep" ? "Live Grep" : "Find Files";
-    this.qp.title = `${name}  ·  ${on ? "NORMAL" : "INSERT"}`;
+    this.qp.title = name;
     this.qp.placeholder = this.kind === "grep" ? "Search text in files" : "Search files";
   }
 
@@ -258,8 +257,11 @@ class Picker {
 
   move(delta: number) {
     if (!this.items.length) return;
-    const i = this.activeIndex();
-    this.moveTo((i < 0 ? 0 : i) + delta);
+    const i = Math.max(0, this.activeIndex());
+    const n = this.items.length;
+    // Single steps wrap around (k on the first result goes to the last, j on the last to the first).
+    if (Math.abs(delta) === 1) this.moveTo((i + delta + n) % n);
+    else this.moveTo(i + delta);
   }
 
   moveTo(i: number) {
