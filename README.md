@@ -58,9 +58,29 @@ VSCodeVim leader bindings (in User settings):
 | S | clear the query and go to insert mode |
 | q / Esc | close (returns to where you were) |
 
+## Live Grep options
+
+| Key | Action |
+| --- | --- |
+| Alt+R / Alt+C / Alt+W (or r / c / w in normal mode) | toggle regex / match case / whole word |
+| Alt+I | files to include |
+| Alt+E | files to exclude |
+
+Include and exclude work like VS Code's search: comma-separated folders, files or globs. A plain path
+such as `src` or `migrations` means that folder (or file) anywhere in the tree, a leading `./` (`./src`)
+only matches at the workspace root, and globs (`*.ts`, `src/**/*.py`, `*.{ts,tsx}`) pass through. An
+exclude wins over an include, so include `src` and exclude `src/legacy` works. They're saved per
+workspace and shown in the picker title; clear one by saving it empty. The filter buttons in the title
+bar do the same as Alt+I / Alt+E.
+
+For a one-off filter, add it to the query after ` -- ` (`!` excludes): `def save -- ./app !tests`.
+
 ## Settings
 
 - `vscope.maxResults` (default 1000): live grep stops collecting after this many matches.
+- `vscope.scrollOff` (default 8): rows kept visible past the selection while moving, like Vim's
+  `scrolloff`. The list is 40% of the window tall, so roughly half its visible rows keeps the selection
+  in the middle.
 - `vscope.startInNormalMode` (default false).
 - `vscope.extraRipgrepArgs`: e.g. `["--hidden", "--glob=!.git"]`.
 

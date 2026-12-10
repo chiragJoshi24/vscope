@@ -5,3 +5,4 @@ tsconfig.json
 **/*.map
 *.vsix
 .gitignore
+icon.svg

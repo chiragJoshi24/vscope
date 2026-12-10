@@ -3,10 +3,11 @@
   "displayName": "Scope",
   "description": "Telescope-style live grep and file finder for VS Code, in the native picker, with Vim-style insert and normal modes.",
   "publisher": "chirag",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "license": "MIT",
+  "icon": "icon.png",
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.109.0"
   },
   "categories": [
     "Other"
@@ -70,6 +71,26 @@
       {
         "command": "vscope.openSplit",
         "title": "Scope (picker): openSplit"
+      },
+      {
+        "command": "vscope.toggleRegex",
+        "title": "Scope (picker): Toggle Regex"
+      },
+      {
+        "command": "vscope.toggleMatchCase",
+        "title": "Scope (picker): Toggle Match Case"
+      },
+      {
+        "command": "vscope.toggleWholeWord",
+        "title": "Scope (picker): Toggle Whole Word"
+      },
+      {
+        "command": "vscope.editInclude",
+        "title": "Scope (picker): Files to Include"
+      },
+      {
+        "command": "vscope.editExclude",
+        "title": "Scope (picker): Files to Exclude"
       }
     ],
     "keybindings": [
@@ -124,6 +145,16 @@
         "when": "vscope.active && inQuickOpen"
       },
       {
+        "key": "down",
+        "command": "vscope.next",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "up",
+        "command": "vscope.prev",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
         "key": "ctrl+n",
         "command": "vscope.next",
         "when": "vscope.active && inQuickOpen"
@@ -137,6 +168,31 @@
         "key": "ctrl+enter",
         "command": "vscope.open",
         "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "alt+r",
+        "command": "vscope.toggleRegex",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "alt+c",
+        "command": "vscope.toggleMatchCase",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "alt+w",
+        "command": "vscope.toggleWholeWord",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "alt+i",
+        "command": "vscope.editInclude",
+        "when": "vscope.active && inQuickOpen"
+      },
+      {
+        "key": "alt+e",
+        "command": "vscope.editExclude",
+        "when": "vscope.active && inQuickOpen"
       }
     ],
     "configuration": {
@@ -146,6 +202,11 @@
           "type": "number",
           "default": 1000,
           "description": "Maximum number of live grep matches to collect."
+        },
+        "vscope.scrollOff": {
+          "type": "number",
+          "default": 8,
+          "description": "Rows kept visible past the selection while moving, like Vim's scrolloff. The list is 40% of the window tall, so about half that many rows keeps the selection in the middle."
         },
         "vscope.startInNormalMode": {
           "type": "boolean",
@@ -203,6 +264,26 @@
         {
           "command": "vscope.openSplit",
           "when": "false"
+        },
+        {
+          "command": "vscope.toggleRegex",
+          "when": "false"
+        },
+        {
+          "command": "vscope.toggleMatchCase",
+          "when": "false"
+        },
+        {
+          "command": "vscope.toggleWholeWord",
+          "when": "false"
+        },
+        {
+          "command": "vscope.editInclude",
+          "when": "false"
+        },
+        {
+          "command": "vscope.editExclude",
+          "when": "false"
         }
       ]
     },
@@ -257,7 +338,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
-    "@types/vscode": "^1.85.0",
+    "@types/vscode": "^1.109.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2"

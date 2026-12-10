@@ -57,7 +57,56 @@ export interface GrepCallbacks {
 }
 
 /** Streams `rg` matches in batches. Call the returned function to cancel. */
-export function grep(ctx: SearchContext, query: string, maxResults: number, cb: GrepCallbacks): () => void {
+export interface GrepOptions {
+  regex: boolean;
+  matchCase: boolean;
+  wholeWord: boolean;
+  /** rg --glob patterns, e.g. "*.ts" or "!tests/**". */
+  globs: string[];
+}
+
+export const DEFAULT_GREP_OPTIONS: GrepOptions = { regex: false, matchCase: false, wholeWord: false, globs: [] };
+
+/** Splits "pattern -- *.ts !tests/**" into the pattern and its file globs. */
+export function parseQuery(q: string): { pattern: string; globs: string[] } {
+  const i = q.indexOf(" -- ");
+  if (i < 0) return { pattern: q.endsWith(" --") ? q.slice(0, -3) : q, globs: [] };
+  const globs = q.slice(i + 4).trim().split(/\s+/).filter(Boolean);
+  return {
+    pattern: q.slice(0, i),
+    globs: globs.flatMap((g) => (g.startsWith("!") ? fileGlobs(g.slice(1), true) : fileGlobs(g, false))),
+  };
+}
+
+/**
+ * Turns VS Code-style "files to include / exclude" text (comma-separated) into rg --glob args.
+ * rg can't take what people type there as is: `-g src` only matches a *file* named src, so nothing under
+ * the folder is searched, and `-g ./src/**` matches nothing at all. So, as in VS Code's search, a plain
+ * path (no glob characters) means that file or folder anywhere in the tree, and a leading "./" pins a
+ * path or glob to the workspace root (rg anchors globs that start with "/").
+ */
+export function fileGlobs(text: string, exclude: boolean): string[] {
+  // Commas inside {a,b} belong to the glob.
+  return text.split(/,(?![^{]*\})/).flatMap((raw) => {
+    let p = raw.trim().replace(/\/+$/, "");
+    if (!p || p === ".") return [];
+    const rooted = p.startsWith("./");
+    if (rooted) p = p.slice(2);
+    let globs: string[];
+    if (/[*?[{]/.test(p)) globs = [rooted ? "/" + p : p];
+    else if (rooted) globs = ["/" + p, `/${p}/**`];
+    else globs = [`**/${p}`, `**/${p}/**`];
+    return exclude ? globs.map((g) => "!" + g) : globs;
+  });
+}
+
+export function grep(
+  ctx: SearchContext,
+  query: string,
+  maxResults: number,
+  cb: GrepCallbacks,
+  opts: GrepOptions = DEFAULT_GREP_OPTIONS,
+): () => void {
   const args = [
     "--line-number",
     "--column",
@@ -65,8 +114,10 @@ export function grep(ctx: SearchContext, query: string, maxResults: number, cb: 
     "--null",
     "--color",
     "never",
-    "--smart-case",
-    "--fixed-strings",
+    opts.matchCase ? "--case-sensitive" : "--ignore-case",
+    ...(opts.regex ? [] : ["--fixed-strings"]),
+    ...(opts.wholeWord ? ["--word-regexp"] : []),
+    ...opts.globs.flatMap((g) => ["--glob", g]),
     "--max-columns",
     "400",
     "--max-columns-preview",
@@ -140,7 +191,9 @@ export function grep(ctx: SearchContext, query: string, maxResults: number, cb: 
   proc.on("error", (e) => finish(`Could not run ripgrep: ${e.message}`));
   proc.on("close", (code) => {
     // rg exits 1 when nothing matched; 2 on errors (often partial, e.g. unreadable files).
-    finish(code === 2 && total === 0 && stderr ? stderr.trim().split("\n")[0] : undefined);
+    const lines = stderr.trim().split("\n").map((l) => l.trim()).filter(Boolean);
+    // rg's regex errors end with the useful part, e.g. "error: unclosed group".
+    finish(code === 2 && total === 0 && lines.length ? lines[lines.length - 1].replace(/^error:\s*/, "") : undefined);
     proc = null;
   });
 
