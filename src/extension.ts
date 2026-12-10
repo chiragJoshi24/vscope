@@ -99,6 +99,7 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.commands.registerCommand("vscope.editInclude", withPicker((p) => p.editFilter("include"))),
     vscode.commands.registerCommand("vscope.editExclude", withPicker((p) => p.editFilter("exclude"))),
     vscode.commands.registerCommand("vscope.openSplit", withPicker((p) => p.accept(true))),
+    vscode.commands.registerCommand("vscope.cancel", withPicker((p) => p.cancel())),
     vscode.workspace.onDidCreateFiles(() => (fileIndex = undefined)),
     vscode.workspace.onDidDeleteFiles(() => (fileIndex = undefined)),
     vscode.workspace.onDidRenameFiles(() => (fileIndex = undefined)),
@@ -176,6 +177,7 @@ class Picker {
   private target = -1;
   private seq = 0;
   private accepted = false;
+  private cancelled = false;
   private closed = false;
   private editing = false;
   private wantIndex: number;
@@ -218,6 +220,11 @@ class Picker {
     }
     if (kind === "files") getFileIndex(this.ctx).load();
     this.search(query);
+  }
+
+  cancel() {
+    this.cancelled = true;
+    this.close();
   }
 
   close() {
@@ -348,7 +355,7 @@ class Picker {
       case "w":
         return this.toggle("wholeWord");
       case "q":
-        return this.close();
+        return this.cancel();
     }
   }
 
@@ -536,9 +543,12 @@ class Picker {
     }
     this.qp.dispose();
     if (current === this) current = undefined;
-    if (this.accepted) return;
+    // VS Code only says the picker was hidden, not why. It's also hidden when another quick input opens over
+    // it (Cmd+P, Cmd+Shift+P), when focus moves elsewhere, and when a new Scope picker replaces it. In those
+    // cases the editors are left alone: restoring would pull focus and close the quick input that just opened.
+    if (this.accepted || !this.cancelled) return;
 
-    // Cancelled: close preview tabs we opened and go back to where you were.
+    // Cancelled with Esc or q: close preview tabs we opened and go back to where you were.
     const stray = [];
     for (const g of vscode.window.tabGroups.all)
       for (const t of g.tabs) {

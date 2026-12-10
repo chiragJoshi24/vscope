@@ -73,6 +73,10 @@
         "title": "Scope (picker): openSplit"
       },
       {
+        "command": "vscope.cancel",
+        "title": "Scope (picker): cancel"
+      },
+      {
         "command": "vscope.toggleRegex",
         "title": "Scope (picker): Toggle Regex"
       },
@@ -108,6 +112,11 @@
         "key": "escape",
         "command": "vscope.normalMode",
         "when": "vscope.active && inQuickOpen && !vscope.normalMode"
+      },
+      {
+        "key": "escape",
+        "command": "vscope.cancel",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
       },
       {
         "key": "j",
@@ -263,6 +272,10 @@
         },
         {
           "command": "vscope.openSplit",
+          "when": "false"
+        },
+        {
+          "command": "vscope.cancel",
           "when": "false"
         },
         {
