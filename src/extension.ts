@@ -1,42 +1,39 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import type { Item, PickerKind } from "./protocol";
-import { FileIndex, fileGlobs, findRipgrep, grep, parseQuery, SearchContext } from "./search";
+import { fileGlobs, findRipgrep, grep, GrepOptions, GrepResult, parseQuery, SearchContext } from "./search";
 
-const FILE_LIMIT = 300;
 const CTX_ACTIVE = "vscope.active";
 const CTX_NORMAL = "vscope.normalMode";
+const CTX_FILTER = "vscope.editingFilter";
 
-interface ScopeItem extends vscode.QuickPickItem {
-  item: Item;
+interface ResultItem extends vscode.QuickPickItem {
+  result: GrepResult;
 }
 
 interface LastSearch {
-  kind: PickerKind;
   query: string;
   index: number;
 }
 
 let current: Picker | undefined;
 let last: LastSearch | undefined;
-let fileIndex: { key: string; index: FileIndex } | undefined;
 let log: vscode.OutputChannel;
 let lineHighlight: vscode.TextEditorDecorationType;
 
 type Toggle = "regex" | "matchCase" | "wholeWord";
-interface Toggles {
-  regex: boolean;
-  matchCase: boolean;
-  wholeWord: boolean;
-}
+type Toggles = Omit<GrepOptions, "globs">;
 let toggles: Toggles = { regex: false, matchCase: false, wholeWord: false };
-let state: vscode.Memento;
+let globalState: vscode.Memento;
 const TOGGLE_INFO: Record<Toggle, { icon: string; label: string; key: string }> = {
   regex: { icon: "regex", label: "Use Regular Expression", key: "R" },
   matchCase: { icon: "case-sensitive", label: "Match Case", key: "C" },
   wholeWord: { icon: "whole-word", label: "Match Whole Word", key: "W" },
 };
 let matchHighlight: vscode.TextEditorDecorationType;
+// On a Mac, Option+letter can be a dead key (on ABC-India every one is), which composes an accent instead
+// of reaching the keybinding, so the Mac bindings in package.json use Ctrl. Elsewhere Ctrl+C / Ctrl+W are
+// copy and close, so those keep Alt.
+const SHORTCUT_MODIFIER = process.platform === "darwin" ? "⌃" : "Alt+";
 
 type FilterField = "include" | "exclude";
 let fileFilters: Record<FilterField, string> = { include: "", exclude: "" };
@@ -45,8 +42,8 @@ let workspaceState: vscode.Memento;
 
 export function activate(context: vscode.ExtensionContext) {
   log = vscode.window.createOutputChannel("Scope");
-  state = context.globalState;
-  toggles = { ...toggles, ...state.get<Partial<Toggles>>("vscope.toggles", {}) };
+  globalState = context.globalState;
+  toggles = { ...toggles, ...globalState.get<Partial<Toggles>>("vscope.toggles", {}) };
   workspaceState = context.workspaceState;
   fileFilters = { ...fileFilters, ...workspaceState.get<Partial<typeof fileFilters>>("vscope.fileFilters", {}) };
   lineHighlight = vscode.window.createTextEditorDecorationType({
@@ -69,40 +66,33 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(log, lineHighlight, matchHighlight);
   log.appendLine(`ripgrep: ${findRipgrep(vscode.env.appRoot)}`);
 
-  const open = (kind: PickerKind, query = "", index = 0, normal?: boolean) => {
+  const open = (query = "", index = 0, normal?: boolean) => {
     current?.close();
-    current = new Picker(kind, query, index, normal);
+    current = new Picker(query, index, normal);
   };
   const withPicker = (fn: (p: Picker) => void) => () => current && fn(current);
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("vscope.liveGrep", () => open("grep", selectionText())),
-    vscode.commands.registerCommand("vscope.findFiles", () => open("files")),
-    vscode.commands.registerCommand("vscope.grepWord", () => open("grep", selectionText() || wordUnderCursor())),
+    vscode.commands.registerCommand("vscope.liveGrep", () => open(selectionText())),
+    vscode.commands.registerCommand("vscope.grepWord", () => open(selectionText() || wordUnderCursor())),
     vscode.commands.registerCommand("vscope.resume", () => {
-      if (last) open(last.kind, last.query, last.index, true);
-      else open("grep");
+      if (last) open(last.query, last.index, true);
+      else open();
     }),
-    // Keys while the picker is open (bound in package.json).
     vscode.commands.registerCommand("vscope.next", withPicker((p) => p.move(1))),
     vscode.commands.registerCommand("vscope.prev", withPicker((p) => p.move(-1))),
     vscode.commands.registerCommand("vscope.pageDown", withPicker((p) => p.move(10))),
     vscode.commands.registerCommand("vscope.pageUp", withPicker((p) => p.move(-10))),
-    vscode.commands.registerCommand("vscope.first", withPicker((p) => p.moveTo(0))),
     vscode.commands.registerCommand("vscope.last", withPicker((p) => p.moveTo(Number.MAX_SAFE_INTEGER))),
     vscode.commands.registerCommand("vscope.normalMode", withPicker((p) => p.setNormal(true))),
-    vscode.commands.registerCommand("vscope.insertMode", withPicker((p) => p.setNormal(false))),
     vscode.commands.registerCommand("vscope.open", withPicker((p) => p.accept(false))),
     vscode.commands.registerCommand("vscope.toggleRegex", withPicker((p) => p.toggle("regex"))),
     vscode.commands.registerCommand("vscope.toggleMatchCase", withPicker((p) => p.toggle("matchCase"))),
     vscode.commands.registerCommand("vscope.toggleWholeWord", withPicker((p) => p.toggle("wholeWord"))),
     vscode.commands.registerCommand("vscope.editInclude", withPicker((p) => p.editFilter("include"))),
     vscode.commands.registerCommand("vscope.editExclude", withPicker((p) => p.editFilter("exclude"))),
-    vscode.commands.registerCommand("vscope.openSplit", withPicker((p) => p.accept(true))),
+    vscode.commands.registerCommand("vscope.closeFilter", withPicker((p) => p.endFilterEdit())),
     vscode.commands.registerCommand("vscope.cancel", withPicker((p) => p.cancel())),
-    vscode.workspace.onDidCreateFiles(() => (fileIndex = undefined)),
-    vscode.workspace.onDidDeleteFiles(() => (fileIndex = undefined)),
-    vscode.workspace.onDidRenameFiles(() => (fileIndex = undefined)),
   );
 }
 
@@ -135,38 +125,13 @@ function searchContext(): SearchContext | undefined {
   return { rg: findRipgrep(vscode.env.appRoot), roots, extraArgs: cfg.get<string[]>("extraRipgrepArgs", []) };
 }
 
-function getFileIndex(ctx: SearchContext): FileIndex {
-  const key = ctx.roots.join("|") + "#" + ctx.extraArgs.join(" ");
-  if (!fileIndex || fileIndex.key !== key) fileIndex = { key, index: new FileIndex(ctx) };
-  return fileIndex.index;
-}
-
-function toQuickPickItem(kind: PickerKind, it: Item): ScopeItem {
-  if (kind === "grep") {
-    const text = (it.t ?? "").replace(/\t/g, "  ").trim();
-    return {
-      label: text.length > 200 ? text.slice(0, 200) + "…" : text || " ",
-      description: `${it.f}:${it.l}`,
-      alwaysShow: true,
-      item: it,
-    };
-  }
-  const slash = it.f.lastIndexOf("/");
-  return {
-    label: it.f.slice(slash + 1),
-    description: slash > 0 ? it.f.slice(0, slash) : "",
-    alwaysShow: true,
-    item: it,
-  };
-}
-
 class Picker {
-  private qp: vscode.QuickPick<ScopeItem>;
+  private quickPick: vscode.QuickPick<ResultItem>;
   private ctx: SearchContext | undefined;
-  private items: ScopeItem[] = [];
+  private items: ResultItem[] = [];
   private normal = false;
   /** In normal mode the query is frozen; typed characters are read as commands, then removed. */
-  private frozen = "";
+  private frozenQuery = "";
   private pendingG = false;
   private ignoreChange = false;
   private cancelGrep?: () => void;
@@ -175,50 +140,54 @@ class Picker {
   private scrollTimer?: NodeJS.Timeout;
   /** Where a move is headed while the list is briefly parked on the look-ahead item (see moveTo). */
   private target = -1;
-  private seq = 0;
+  private searchId = 0;
   private accepted = false;
   private cancelled = false;
   private closed = false;
-  private editing = false;
-  private wantIndex: number;
+  /** Set while the search box is showing an include / exclude filter instead of the query (see editFilter). */
+  private editingFilter?: FilterField;
+  private normalBeforeFilter = false;
+  /** Result to select once enough results have arrived, when resuming a search. */
+  private restoreIndex: number;
   private origin?: { uri: vscode.Uri; selection: vscode.Selection; column?: vscode.ViewColumn };
+  /** Tabs open before the picker, as "viewColumn uri", so a preview in another group isn't mistaken for one. */
   private openBefore: Set<string>;
   private previewed = new Set<string>();
 
-  constructor(private kind: PickerKind, query: string, index: number, startNormal?: boolean) {
-    this.wantIndex = index;
+  constructor(query: string, index: number, startNormal?: boolean) {
+    this.restoreIndex = index;
     this.ctx = searchContext();
     const ed = vscode.window.activeTextEditor;
     if (ed) this.origin = { uri: ed.document.uri, selection: ed.selection, column: ed.viewColumn };
-    this.openBefore = new Set(openTabUris());
+    this.openBefore = new Set(openTabKeys());
 
-    const qp = vscode.window.createQuickPick<ScopeItem>();
-    this.qp = qp;
-    qp.matchOnDescription = false;
-    qp.matchOnDetail = false;
-    (qp as any).sortByLabel = false; // keep ripgrep / fuzzy order
-    qp.value = query;
+    const quickPick = vscode.window.createQuickPick<ResultItem>();
+    this.quickPick = quickPick;
+    quickPick.matchOnDescription = false;
+    quickPick.matchOnDetail = false;
+    (quickPick as any).sortByLabel = false; // keep ripgrep's order
+    quickPick.value = query;
 
-    qp.onDidChangeValue((v) => this.onValue(v));
-    qp.onDidChangeActive((a) => this.onActive(a[0]));
-    qp.onDidAccept(() => (this.normal ? this.accept(false) : this.setNormal(true)));
-    qp.onDidHide(() => this.onHide());
-    qp.onDidTriggerButton((b) => {
-      const { option, filter } = b as { option?: Toggle; filter?: FilterField };
-      if (option) this.toggle(option);
+    quickPick.onDidChangeValue((v) => this.onValue(v));
+    quickPick.onDidChangeActive((a) => this.onActive(a[0]));
+    quickPick.onDidAccept(() => {
+      if (this.editingFilter) {
+        this.saveFilter();
+        this.endFilterEdit();
+      } else if (this.normal) this.accept(false);
+      else this.setNormal(true);
+    });
+    quickPick.onDidHide(() => this.onHide());
+    quickPick.onDidTriggerButton((b) => {
+      const { toggleName, filter } = b as { toggleName?: Toggle; filter?: FilterField };
+      if (toggleName) this.toggle(toggleName);
       else if (filter) this.editFilter(filter);
     });
 
     const cfg = vscode.workspace.getConfiguration("vscope");
     this.setNormal(startNormal ?? cfg.get("startInNormalMode", false));
     vscode.commands.executeCommand("setContext", CTX_ACTIVE, true);
-    qp.show();
-
-    if (!this.ctx) {
-      qp.title = "Scope: open a folder or a file to search";
-      return;
-    }
-    if (kind === "files") getFileIndex(this.ctx).load();
+    quickPick.show();
     this.search(query);
   }
 
@@ -228,11 +197,7 @@ class Picker {
   }
 
   close() {
-    // While the include/exclude box is up the picker is already hidden, so hide() wouldn't fire onDidHide.
-    if (this.editing) {
-      this.editing = false;
-      this.onHide();
-    } else this.qp.hide();
+    this.quickPick.hide();
   }
 
   // ---------- modes ----------
@@ -240,82 +205,112 @@ class Picker {
   setNormal(on: boolean) {
     this.normal = on;
     this.pendingG = false;
-    this.frozen = this.qp.value;
+    this.frozenQuery = this.quickPick.value;
     vscode.commands.executeCommand("setContext", CTX_NORMAL, on);
     this.updateChrome();
   }
 
   toggle(t: Toggle) {
-    if (this.kind !== "grep") return;
     toggles = { ...toggles, [t]: !toggles[t] };
-    state.update("vscope.toggles", toggles);
+    globalState.update("vscope.toggles", toggles);
     this.updateChrome();
     this.search(this.query(), true);
   }
 
-  async editFilter(field: FilterField) {
-    if (this.kind !== "grep" || this.editing) return;
-    // Only one quick input can be up at a time, so the box hides the picker. `editing` keeps onHide from
-    // tearing the picker down, and dropping vscope.active stops the picker's keys (Esc → normal mode,
-    // Ctrl+J, Alt+R...) from firing inside the box.
-    this.editing = true;
-    vscode.commands.executeCommand("setContext", CTX_ACTIVE, false);
-    const v = await vscode.window.showInputBox({
-      title: field === "include" ? "Files to include" : "Files to exclude",
-      prompt: "Comma-separated folders, files or globs, e.g. src, ./docs, *.ts, **/migrations. Empty clears.",
-      value: fileFilters[field],
-    });
-    if (!this.editing) return; // the picker was closed meanwhile
-    this.editing = false;
-    vscode.commands.executeCommand("setContext", CTX_ACTIVE, true);
-    this.qp.show();
-    if (v === undefined || v.trim() === fileFilters[field]) return;
-    fileFilters = { ...fileFilters, [field]: v.trim() };
+  // The filter is edited in the search box itself, not in a second quick input: showing one would hide the
+  // picker, and switching between the two made keys and focus unreliable. While it's up, frozenQuery holds
+  // the query, there are no results (so the list's keys have nothing to act on), and leaving runs the search
+  // again with whatever filter is saved.
+  editFilter(field: FilterField) {
+    if (this.editingFilter) {
+      this.saveFilter();
+      if (field === this.editingFilter) return this.endFilterEdit();
+    } else {
+      this.normalBeforeFilter = this.normal;
+      this.setNormal(false);
+      this.searchId++;
+      this.cancelGrep?.();
+      if (this.debounce) clearTimeout(this.debounce);
+      this.setItems([], false);
+      this.quickPick.busy = false;
+      this.quickPick.buttons = [];
+      this.quickPick.prompt = undefined;
+      vscode.commands.executeCommand("setContext", CTX_FILTER, true);
+    }
+    this.editingFilter = field;
+    this.quickPick.title = field === "include" ? "Files to include" : "Files to exclude";
+    this.quickPick.placeholder = "Folders, files or globs, comma-separated: src, ./docs, *.ts";
+    this.ignoreChange = true;
+    this.quickPick.value = fileFilters[field];
+    this.ignoreChange = false;
+  }
+
+  private saveFilter() {
+    const field = this.editingFilter!;
+    const v = this.quickPick.value.trim();
+    if (v === fileFilters[field]) return;
+    fileFilters = { ...fileFilters, [field]: v };
     workspaceState.update("vscope.fileFilters", fileFilters);
+  }
+
+  endFilterEdit() {
+    // vscope.closeFilter's keybinding can still fire in the moment between leaving the filter and its context
+    // key being cleared.
+    if (!this.editingFilter) return;
+    this.editingFilter = undefined;
+    vscode.commands.executeCommand("setContext", CTX_FILTER, false);
+    this.ignoreChange = true;
+    this.quickPick.value = this.frozenQuery;
+    this.ignoreChange = false;
+    this.setNormal(this.normalBeforeFilter);
     this.search(this.query(), true);
   }
 
   private updateChrome() {
-    if (this.kind !== "grep") {
-      this.qp.title = "Find Files";
-      this.qp.placeholder = "Search files";
+    if (!this.ctx) {
+      this.quickPick.title = "Scope: open a folder or a file to search";
       return;
     }
     const { include, exclude } = fileFilters;
-    this.qp.title = ["Live Grep", include && `in: ${include}`, exclude && `not in: ${exclude}`].filter(Boolean).join("   ·   ");
-    this.qp.placeholder = "Search text in files";
-    this.qp.buttons = [
+    this.quickPick.title = "Live Grep";
+    this.quickPick.placeholder = "Search text in files";
+    this.quickPick.prompt =
+      [include && `in: ${include}`, exclude && `not in: ${exclude}`].filter(Boolean).join("   ·   ") || undefined;
+    this.quickPick.buttons = [
       ...(Object.keys(TOGGLE_INFO) as Toggle[]).map((t) => ({
         iconPath: new vscode.ThemeIcon(TOGGLE_INFO[t].icon),
-        tooltip: `${TOGGLE_INFO[t].label} (Alt+${TOGGLE_INFO[t].key})`,
+        tooltip: `${TOGGLE_INFO[t].label} (${SHORTCUT_MODIFIER}${TOGGLE_INFO[t].key})`,
         toggle: { checked: toggles[t] },
-        option: t,
+        location: vscode.QuickInputButtonLocation.Input,
+        toggleName: t,
       })),
       {
         iconPath: new vscode.ThemeIcon(include ? "filter-filled" : "filter"),
-        tooltip: `Files to include (Alt+I)${include ? `: ${include}` : ""}`,
+        tooltip: `Files to include (${SHORTCUT_MODIFIER}I)${include ? `: ${include}` : ""}`,
+        location: vscode.QuickInputButtonLocation.Inline,
         filter: "include",
       },
       {
         iconPath: new vscode.ThemeIcon("exclude"),
-        tooltip: `Files to exclude (Alt+E)${exclude ? `: ${exclude}` : ""}`,
+        tooltip: `Files to exclude (${SHORTCUT_MODIFIER}E)${exclude ? `: ${exclude}` : ""}`,
+        location: vscode.QuickInputButtonLocation.Inline,
         filter: "exclude",
       },
     ] as vscode.QuickInputButton[];
   }
 
   private onValue(v: string) {
-    if (this.ignoreChange) return;
+    if (this.ignoreChange || this.editingFilter) return;
     if (!this.normal) {
-      this.search(v);
+      this.search(v.trim());
       return;
     }
     // Normal mode: whatever was typed is a command. Work out which key, then restore the query.
     // (Restoring the query can echo back as another change event; ignore that one.)
-    if (v === this.frozen) return;
-    const typed = insertedChar(this.frozen, v);
+    if (v === this.frozenQuery) return;
+    const typed = insertedChar(this.frozenQuery, v);
     this.ignoreChange = true;
-    this.qp.value = this.frozen;
+    this.quickPick.value = this.frozenQuery;
     this.ignoreChange = false;
     if (typed) this.normalKey(typed);
   }
@@ -344,7 +339,7 @@ class Picker {
         return this.setNormal(false);
       case "S":
         this.ignoreChange = true;
-        this.qp.value = "";
+        this.quickPick.value = "";
         this.ignoreChange = false;
         this.setNormal(false);
         return this.search("");
@@ -362,7 +357,7 @@ class Picker {
   // ---------- movement ----------
 
   private activeIndex(): number {
-    const a = this.qp.activeItems[0];
+    const a = this.quickPick.activeItems[0];
     return a ? this.items.indexOf(a) : -1;
   }
 
@@ -377,27 +372,28 @@ class Picker {
 
   moveTo(i: number) {
     if (!this.items.length) return;
-    const n = Math.max(0, Math.min(this.items.length - 1, i));
+    const index = Math.max(0, Math.min(this.items.length - 1, i));
     // Like Vim's scrolloff: keep `scrollOff` rows visible past the selection so it sits mid-list instead of
     // at the edge. The API can't scroll the list, and VS Code only scrolls just enough to show the active
     // item, so first make the item `scrollOff` rows further on active (scrolling it into view), then the
     // real one, which is then already visible and stays put. The extension host merges every quick-pick
     // change made in the same tick into one message, so the second assignment has to wait a tick or the
     // first would never reach the list. The preview is debounced, so the look-ahead item isn't previewed.
-    const cur = this.target >= 0 ? this.target : this.activeIndex();
-    const off = Math.max(0, vscode.workspace.getConfiguration("vscope").get("scrollOff", 8));
-    const ahead = n >= cur ? Math.min(n + off, this.items.length - 1) : Math.max(n - off, 0);
+    const from = this.target >= 0 ? this.target : this.activeIndex();
+    const scrollOff = Math.max(0, vscode.workspace.getConfiguration("vscope").get("scrollOff", 8));
+    const lookAhead =
+      index >= from ? Math.min(index + scrollOff, this.items.length - 1) : Math.max(index - scrollOff, 0);
     if (this.scrollTimer) clearTimeout(this.scrollTimer);
     this.target = -1;
-    if (ahead === n) {
-      this.qp.activeItems = [this.items[n]];
+    if (lookAhead === index) {
+      this.quickPick.activeItems = [this.items[index]];
       return;
     }
-    this.target = n;
-    this.qp.activeItems = [this.items[ahead]];
+    this.target = index;
+    this.quickPick.activeItems = [this.items[lookAhead]];
     this.scrollTimer = setTimeout(() => {
       this.target = -1;
-      if (!this.closed) this.qp.activeItems = [this.items[n]];
+      if (!this.closed) this.quickPick.activeItems = [this.items[index]];
     }, 0);
   }
 
@@ -406,82 +402,87 @@ class Picker {
   private search(query: string, immediate = false) {
     if (!this.ctx) return;
     const ctx = this.ctx;
-    const seq = ++this.seq;
+    const searchId = ++this.searchId;
     this.cancelGrep?.();
     this.cancelGrep = undefined;
     if (this.debounce) clearTimeout(this.debounce);
-
-    if (this.kind === "files") {
-      this.qp.busy = true;
-      const index = getFileIndex(ctx);
-      index.load().then(() => {
-        if (this.closed || seq !== this.seq) return;
-        const { items } = index.filter(query, FILE_LIMIT);
-        this.setItems(items.map((it) => toQuickPickItem("files", it)), false);
-        this.qp.busy = false;
-      });
-      return;
-    }
 
     this.updateChrome(); // clears a previous error from the title
     const { pattern, globs } = parseQuery(query);
     if (!pattern) {
       this.setItems([], false);
-      this.qp.busy = false;
+      this.quickPick.busy = false;
       return;
     }
-    this.qp.busy = true;
+    this.quickPick.busy = true;
     this.debounce = setTimeout(() => {
       const max = vscode.workspace.getConfiguration("vscope").get("maxResults", 1000);
       let first = true;
       // Excludes go last: when rg globs conflict the later one wins, so "src" in, "src/legacy" out works.
-      const opts = {
+      // rg searches a file that matches any include glob, so a saved include next to a one-off one from the
+      // query would widen the search (include src, `foo -- *.py` would add every .py file). The one-off
+      // include replaces the saved one instead.
+      const queryIncludes = globs.some((g) => !g.startsWith("!"));
+      const options = {
         ...toggles,
-        globs: [...fileGlobs(fileFilters.include, false), ...globs, ...fileGlobs(fileFilters.exclude, true)],
+        globs: [
+          ...(queryIncludes ? [] : fileGlobs(fileFilters.include, false)),
+          ...globs,
+          ...fileGlobs(fileFilters.exclude, true),
+        ],
       };
       this.cancelGrep = grep(ctx, pattern, max, {
         onBatch: (batch) => {
-          if (this.closed || seq !== this.seq) return;
-          this.setItems(batch.map((it) => toQuickPickItem("grep", it)), !first);
+          if (this.closed || searchId !== this.searchId) return;
+          const items = batch.map((result) => {
+            const text = result.text.replace(/\t/g, "  ").trim();
+            return {
+              label: text.length > 200 ? text.slice(0, 200) + "…" : text || " ",
+              description: `${result.relPath}:${result.line}`,
+              alwaysShow: true,
+              result,
+            };
+          });
+          this.setItems(items, !first);
           first = false;
         },
-        onDone: ({ error }) => {
-          if (this.closed || seq !== this.seq) return;
+        onDone: (error) => {
+          if (this.closed || searchId !== this.searchId) return;
           if (first) this.setItems([], false);
-          this.qp.busy = false;
+          this.quickPick.busy = false;
           if (error) {
             log.appendLine(`grep error for ${JSON.stringify(query)}: ${error}`);
-            this.qp.title = `Scope: ${error}`;
+            this.quickPick.title = `Scope: ${error}`;
           }
         },
-      }, opts);
+      }, options);
     }, immediate ? 0 : 25);
   }
 
-  private setItems(items: ScopeItem[], append: boolean) {
-    const keep = append ? this.qp.activeItems[0] : undefined;
+  private setItems(items: ResultItem[], append: boolean) {
+    const keep = append ? this.quickPick.activeItems[0] : undefined;
     this.items = append ? this.items.concat(items) : items;
-    this.qp.items = this.items;
-    if (keep) this.qp.activeItems = [keep];
-    else if (this.wantIndex > 0 && this.items.length > this.wantIndex) {
-      this.moveTo(this.wantIndex);
-      this.wantIndex = 0;
+    this.quickPick.items = this.items;
+    if (keep) this.quickPick.activeItems = [keep];
+    else if (this.restoreIndex > 0 && this.items.length > this.restoreIndex) {
+      this.moveTo(this.restoreIndex);
+      this.restoreIndex = 0;
     }
   }
 
   // ---------- preview in the editor ----------
 
-  private onActive(a: ScopeItem | undefined) {
+  private onActive(a: ResultItem | undefined) {
     if (this.previewTimer) clearTimeout(this.previewTimer);
     if (!a) return;
-    this.previewTimer = setTimeout(() => this.preview(a.item), 40);
+    this.previewTimer = setTimeout(() => this.preview(a.result), 40);
   }
 
-  private async preview(it: Item) {
+  private async preview(result: GrepResult) {
     if (this.closed) return;
     try {
-      const uri = vscode.Uri.file(it.a);
-      const pos = new vscode.Position(Math.max(0, (it.l ?? 1) - 1), Math.max(0, (it.c ?? 1) - 1));
+      const uri = vscode.Uri.file(result.absPath);
+      const pos = new vscode.Position(result.line - 1, result.column - 1);
       this.previewed.add(uri.toString());
       const ed = await vscode.window.showTextDocument(uri, {
         preview: true,
@@ -491,8 +492,8 @@ class Picker {
       });
       if (this.closed) return;
       ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-      ed.setDecorations(lineHighlight, it.l ? [new vscode.Range(pos, pos)] : []);
-      ed.setDecorations(matchHighlight, it.l ? matchRanges(ed.document, pos.line, parseQuery(this.query()).pattern, toggles) : []);
+      ed.setDecorations(lineHighlight, [new vscode.Range(pos, pos)]);
+      ed.setDecorations(matchHighlight, matchRanges(ed.document, pos.line, parseQuery(this.query()).pattern, toggles));
     } catch {
       // Binary or unreadable file: nothing to preview.
     }
@@ -501,35 +502,39 @@ class Picker {
   // ---------- opening / closing ----------
 
   async accept(split: boolean) {
-    const a = this.qp.activeItems[0];
+    const a = this.quickPick.activeItems[0];
     if (!a) return;
     this.accepted = true;
     this.saveLast();
-    this.qp.hide();
-    const it = a.item;
-    const pos = new vscode.Position(Math.max(0, (it.l ?? 1) - 1), Math.max(0, (it.c ?? 1) - 1));
+    this.quickPick.hide();
+    const { result } = a;
+    const pos = new vscode.Position(result.line - 1, result.column - 1);
     try {
-      const ed = await vscode.window.showTextDocument(vscode.Uri.file(it.a), {
+      const ed = await vscode.window.showTextDocument(vscode.Uri.file(result.absPath), {
         preview: false,
         viewColumn: split ? vscode.ViewColumn.Beside : this.origin?.column,
         selection: new vscode.Range(pos, pos),
       });
       ed.revealRange(new vscode.Range(pos, pos), vscode.TextEditorRevealType.InCenter);
     } catch (e: any) {
-      vscode.window.showErrorMessage(`Scope: could not open ${it.f}: ${e?.message ?? e}`);
+      vscode.window.showErrorMessage(`Scope: could not open ${result.relPath}: ${e?.message ?? e}`);
     }
   }
 
   private query(): string {
-    return (this.normal ? this.frozen : this.qp.value).trim();
+    return this.untrimmedQuery().trim();
+  }
+
+  private untrimmedQuery(): string {
+    return this.normal || this.editingFilter ? this.frozenQuery : this.quickPick.value;
   }
 
   private saveLast() {
-    last = { kind: this.kind, query: this.normal ? this.frozen : this.qp.value, index: Math.max(0, this.activeIndex()) };
+    last = { query: this.untrimmedQuery(), index: Math.max(0, this.activeIndex()) };
   }
 
   private async onHide() {
-    if (this.closed || this.editing) return;
+    if (this.closed) return;
     this.closed = true;
     if (!this.accepted) this.saveLast();
     this.cancelGrep?.();
@@ -537,11 +542,12 @@ class Picker {
     if (this.previewTimer) clearTimeout(this.previewTimer);
     vscode.commands.executeCommand("setContext", CTX_ACTIVE, false);
     vscode.commands.executeCommand("setContext", CTX_NORMAL, false);
+    vscode.commands.executeCommand("setContext", CTX_FILTER, false);
     for (const ed of vscode.window.visibleTextEditors) {
       ed.setDecorations(lineHighlight, []);
       ed.setDecorations(matchHighlight, []);
     }
-    this.qp.dispose();
+    this.quickPick.dispose();
     if (current === this) current = undefined;
     // VS Code only says the picker was hidden, not why. It's also hidden when another quick input opens over
     // it (Cmd+P, Cmd+Shift+P), when focus moves elsewhere, and when a new Scope picker replaces it. In those
@@ -553,7 +559,7 @@ class Picker {
     for (const g of vscode.window.tabGroups.all)
       for (const t of g.tabs) {
         const uri = (t.input as any)?.uri as vscode.Uri | undefined;
-        if (uri && t.isPreview && this.previewed.has(uri.toString()) && !this.openBefore.has(uri.toString())) stray.push(t);
+        if (uri && t.isPreview && this.previewed.has(uri.toString()) && !this.openBefore.has(`${g.viewColumn} ${uri}`)) stray.push(t);
       }
     if (stray.length) await vscode.window.tabGroups.close(stray, true);
     if (this.origin) {
@@ -586,12 +592,12 @@ function matchRanges(doc: vscode.TextDocument, line: number, query: string, t: T
   return out;
 }
 
-function openTabUris(): string[] {
+function openTabKeys(): string[] {
   const out: string[] = [];
   for (const g of vscode.window.tabGroups.all)
     for (const t of g.tabs) {
       const uri = (t.input as any)?.uri as vscode.Uri | undefined;
-      if (uri) out.push(uri.toString());
+      if (uri) out.push(`${g.viewColumn} ${uri}`);
     }
   return out;
 }

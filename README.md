@@ -1,6 +1,6 @@
 # Scope
 
-Telescope-style live grep and file finder for VS Code. It runs in VS Code's own picker (like the
+Telescope-style live grep for VS Code. It runs in VS Code's own picker (like the
 Command Palette) and adds Vim-style insert and normal modes. The highlighted result previews in the
 editor behind the picker as you move.
 
@@ -16,8 +16,7 @@ code --install-extension vscope.vsix
 
 | Command | Default key |
 | --- | --- |
-| Scope: Live Grep (`vscope.liveGrep`) | Cmd+Shift+F |
-| Scope: Find Files (`vscope.findFiles`) | — |
+| Scope: Live Grep (`vscope.liveGrep`) | Cmd+Shift+F (Ctrl+Shift+F on Windows / Linux) |
 | Scope: Grep Word Under Cursor (`vscope.grepWord`) | — |
 | Scope: Resume Last Search (`vscope.resume`) | — |
 
@@ -29,7 +28,6 @@ VSCodeVim leader bindings (in User settings):
 "vim.leader": "<space>",
 "vim.normalModeKeyBindingsNonRecursive": [
   { "before": ["<leader>", "f", "g"], "commands": ["vscope.liveGrep"] },
-  { "before": ["<leader>", "f", "f"], "commands": ["vscope.findFiles"] },
   { "before": ["<leader>", "f", "w"], "commands": ["vscope.grepWord"] },
   { "before": ["<leader>", "f", "r"], "commands": ["vscope.resume"] }
 ]
@@ -62,18 +60,22 @@ VSCodeVim leader bindings (in User settings):
 
 | Key | Action |
 | --- | --- |
-| Alt+R / Alt+C / Alt+W (or r / c / w in normal mode) | toggle regex / match case / whole word |
-| Alt+I | files to include |
-| Alt+E | files to exclude |
+| Alt+R / Alt+C / Alt+W, on Mac Ctrl+R / Ctrl+C / Ctrl+W (or r / c / w in normal mode) | toggle regex / match case / whole word |
+| Alt+I, on Mac Ctrl+I | files to include |
+| Alt+E, on Mac Ctrl+E | files to exclude |
 
 Include and exclude work like VS Code's search: comma-separated folders, files or globs. A plain path
 such as `src` or `migrations` means that folder (or file) anywhere in the tree, a leading `./` (`./src`)
 only matches at the workspace root, and globs (`*.ts`, `src/**/*.py`, `*.{ts,tsx}`) pass through. An
 exclude wins over an include, so include `src` and exclude `src/legacy` works. They're saved per
-workspace and shown in the picker title; clear one by saving it empty. The filter buttons in the title
-bar do the same as Alt+I / Alt+E.
+workspace and shown under the search box while set; clear one by saving it empty.
 
-For a one-off filter, add it to the query after ` -- ` (`!` excludes): `def save -- ./app !tests`.
+The include / exclude key turns the search box into that filter. Enter or the same key saves and goes back
+to the search, the other key saves and switches to the other filter, and Esc goes back without saving. The
+two filter buttons beside the search box do the same as the keys.
+
+For a one-off filter, add it to the query after ` -- ` (`!` excludes): `def save -- ./app !tests`. A one-off
+include replaces the saved include for that search; the saved exclude still applies.
 
 ## Settings
 
@@ -95,5 +97,4 @@ npm run package    # builds vscope.vsix
 Layout:
 
 - `src/extension.ts`: commands, the picker and its modes, editor preview, opening files.
-- `src/search.ts`: ripgrep live grep (streamed, cancelled on each keystroke), file index, preview reader.
-- `src/fuzzy.ts`: fzf-style fuzzy matcher for file names.
+- `src/search.ts`: ripgrep live grep, streamed and cancelled on each keystroke.

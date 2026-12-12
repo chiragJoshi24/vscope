@@ -1,7 +1,7 @@
 {
   "name": "vscope",
   "displayName": "Scope",
-  "description": "Telescope-style live grep and file finder for VS Code, in the native picker, with Vim-style insert and normal modes.",
+  "description": "Telescope-style live grep for VS Code, in the native picker, with Vim-style insert and normal modes.",
   "publisher": "chirag",
   "version": "0.4.0",
   "license": "MIT",
@@ -21,10 +21,6 @@
         "title": "Scope: Live Grep"
       },
       {
-        "command": "vscope.findFiles",
-        "title": "Scope: Find Files"
-      },
-      {
         "command": "vscope.grepWord",
         "title": "Scope: Grep Word Under Cursor"
       },
@@ -34,47 +30,35 @@
       },
       {
         "command": "vscope.next",
-        "title": "Scope (picker): next"
+        "title": "Scope (picker): Next Result"
       },
       {
         "command": "vscope.prev",
-        "title": "Scope (picker): prev"
+        "title": "Scope (picker): Previous Result"
       },
       {
         "command": "vscope.pageDown",
-        "title": "Scope (picker): pageDown"
+        "title": "Scope (picker): Page Down"
       },
       {
         "command": "vscope.pageUp",
-        "title": "Scope (picker): pageUp"
-      },
-      {
-        "command": "vscope.first",
-        "title": "Scope (picker): first"
+        "title": "Scope (picker): Page Up"
       },
       {
         "command": "vscope.last",
-        "title": "Scope (picker): last"
+        "title": "Scope (picker): Last Result"
       },
       {
         "command": "vscope.normalMode",
-        "title": "Scope (picker): normalMode"
-      },
-      {
-        "command": "vscope.insertMode",
-        "title": "Scope (picker): insertMode"
+        "title": "Scope (picker): Normal Mode"
       },
       {
         "command": "vscope.open",
-        "title": "Scope (picker): open"
-      },
-      {
-        "command": "vscope.openSplit",
-        "title": "Scope (picker): openSplit"
+        "title": "Scope (picker): Open Result"
       },
       {
         "command": "vscope.cancel",
-        "title": "Scope (picker): cancel"
+        "title": "Scope (picker): Cancel"
       },
       {
         "command": "vscope.toggleRegex",
@@ -95,28 +79,32 @@
       {
         "command": "vscope.editExclude",
         "title": "Scope (picker): Files to Exclude"
+      },
+      {
+        "command": "vscope.closeFilter",
+        "title": "Scope (picker): Leave Files to Include / Exclude"
       }
     ],
     "keybindings": [
       {
-        "key": "cmd+shift+f",
-        "command": "vscope.liveGrep",
-        "when": "!terminalFocus && !vscope.active"
-      },
-      {
         "key": "ctrl+shift+f",
-        "command": "vscope.liveGrep",
-        "when": "!terminalFocus && !vscope.active && !isMac"
+        "mac": "cmd+shift+f",
+        "command": "vscope.liveGrep"
       },
       {
         "key": "escape",
         "command": "vscope.normalMode",
-        "when": "vscope.active && inQuickOpen && !vscope.normalMode"
+        "when": "vscope.active && inQuickOpen && !vscope.normalMode && !vscope.editingFilter"
       },
       {
         "key": "escape",
         "command": "vscope.cancel",
-        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+        "when": "vscope.active && inQuickOpen && vscope.normalMode && !vscope.editingFilter"
+      },
+      {
+        "key": "escape",
+        "command": "vscope.closeFilter",
+        "when": "vscope.editingFilter && inQuickOpen"
       },
       {
         "key": "j",
@@ -180,26 +168,31 @@
       },
       {
         "key": "alt+r",
+        "mac": "ctrl+r",
         "command": "vscope.toggleRegex",
-        "when": "vscope.active && inQuickOpen"
+        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
       },
       {
         "key": "alt+c",
+        "mac": "ctrl+c",
         "command": "vscope.toggleMatchCase",
-        "when": "vscope.active && inQuickOpen"
+        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
       },
       {
         "key": "alt+w",
+        "mac": "ctrl+w",
         "command": "vscope.toggleWholeWord",
-        "when": "vscope.active && inQuickOpen"
+        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
       },
       {
         "key": "alt+i",
+        "mac": "ctrl+i",
         "command": "vscope.editInclude",
         "when": "vscope.active && inQuickOpen"
       },
       {
         "key": "alt+e",
+        "mac": "ctrl+e",
         "command": "vscope.editExclude",
         "when": "vscope.active && inQuickOpen"
       }
@@ -251,10 +244,6 @@
           "when": "false"
         },
         {
-          "command": "vscope.first",
-          "when": "false"
-        },
-        {
           "command": "vscope.last",
           "when": "false"
         },
@@ -263,15 +252,7 @@
           "when": "false"
         },
         {
-          "command": "vscope.insertMode",
-          "when": "false"
-        },
-        {
           "command": "vscope.open",
-          "when": "false"
-        },
-        {
-          "command": "vscope.openSplit",
           "when": "false"
         },
         {
@@ -296,6 +277,10 @@
         },
         {
           "command": "vscope.editExclude",
+          "when": "false"
+        },
+        {
+          "command": "vscope.closeFilter",
           "when": "false"
         }
       ]
