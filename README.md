@@ -20,7 +20,8 @@ code --install-extension vscope.vsix
 | Scope: Grep Word Under Cursor (`vscope.grepWord`) | — |
 | Scope: Resume Last Search (`vscope.resume`) | — |
 
-Live Grep starts with the editor's selection as the query, when there is one.
+Live Grep starts with the editor's selection as the query, when there is one. Grep Word Under Cursor also
+uses the selection first, and the word under the cursor when nothing is selected.
 
 VSCodeVim leader bindings (in User settings):
 
@@ -66,7 +67,7 @@ VSCodeVim leader bindings (in User settings):
 
 Include and exclude work like VS Code's search: comma-separated folders, files or globs. A plain path
 such as `src` or `migrations` means that folder (or file) anywhere in the tree, a leading `./` (`./src`)
-only matches at the workspace root, and globs (`*.ts`, `src/**/*.py`, `*.{ts,tsx}`) pass through. An
+only matches at the root of a workspace folder, and globs (`*.ts`, `src/**/*.py`, `*.{ts,tsx}`) pass through. An
 exclude wins over an include, so include `src` and exclude `src/legacy` works. They're saved per
 workspace and shown under the search box while set; clear one by saving it empty.
 
@@ -81,8 +82,7 @@ include replaces the saved include for that search; the saved exclude still appl
 
 - `vscope.maxResults` (default 1000): live grep stops collecting after this many matches.
 - `vscope.scrollOff` (default 8): rows kept visible past the selection while moving, like Vim's
-  `scrolloff`. The list is 40% of the window tall, so roughly half its visible rows keeps the selection
-  in the middle.
+  `scrolloff`. About half the list's visible rows keeps the selection in the middle.
 - `vscope.startInNormalMode` (default false).
 - `vscope.extraRipgrepArgs`: e.g. `["--hidden", "--glob=!.git"]`.
 

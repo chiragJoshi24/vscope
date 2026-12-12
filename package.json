@@ -4,7 +4,6 @@
   "description": "Telescope-style live grep for VS Code, in the native picker, with Vim-style insert and normal modes.",
   "publisher": "chirag",
   "version": "0.4.0",
-  "license": "MIT",
   "icon": "icon.png",
   "engines": {
     "vscode": "^1.109.0"
@@ -13,7 +12,6 @@
     "Other"
   ],
   "main": "./dist/extension.js",
-  "activationEvents": [],
   "contributes": {
     "commands": [
       {
@@ -105,6 +103,27 @@
         "key": "escape",
         "command": "vscope.closeFilter",
         "when": "vscope.editingFilter && inQuickOpen"
+      },
+      {
+        "key": "backspace",
+        "command": "noop",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "delete",
+        "command": "noop",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "ctrl+backspace",
+        "mac": "alt+backspace",
+        "command": "noop",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
+      },
+      {
+        "key": "cmd+backspace",
+        "command": "noop",
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
       },
       {
         "key": "j",
@@ -203,12 +222,14 @@
         "vscope.maxResults": {
           "type": "number",
           "default": 1000,
+          "minimum": 1,
           "description": "Maximum number of live grep matches to collect."
         },
         "vscope.scrollOff": {
           "type": "number",
           "default": 8,
-          "description": "Rows kept visible past the selection while moving, like Vim's scrolloff. The list is 40% of the window tall, so about half that many rows keeps the selection in the middle."
+          "minimum": 0,
+          "description": "Rows kept visible past the selection while moving, like Vim's scrolloff. About half the list's visible rows keeps the selection in the middle."
         },
         "vscope.startInNormalMode": {
           "type": "boolean",
