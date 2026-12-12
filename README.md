@@ -70,8 +70,8 @@ only matches at the workspace root, and globs (`*.ts`, `src/**/*.py`, `*.{ts,tsx
 exclude wins over an include, so include `src` and exclude `src/legacy` works. They're saved per
 workspace and shown under the search box while set; clear one by saving it empty.
 
-The include / exclude key turns the search box into that filter. Enter or the same key saves and goes back
-to the search, the other key saves and switches to the other filter, and Esc goes back without saving. The
+The include / exclude key opens that filter's box. Enter or the same key saves and goes back to the
+search, the other key saves and switches to the other filter, and Esc goes back without saving. The
 two filter buttons beside the search box do the same as the keys.
 
 For a one-off filter, add it to the query after ` -- ` (`!` excludes): `def save -- ./app !tests`. A one-off

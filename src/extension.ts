@@ -144,9 +144,8 @@ class Picker {
   private accepted = false;
   private cancelled = false;
   private closed = false;
-  /** Set while the search box is showing an include / exclude filter instead of the query (see editFilter). */
-  private editingFilter?: FilterField;
-  private normalBeforeFilter = false;
+  private filterBox?: vscode.InputBox;
+  private filterField: FilterField = "include";
   /** Result to select once enough results have arrived, when resuming a search. */
   private restoreIndex: number;
   private origin?: { uri: vscode.Uri; selection: vscode.Selection; column?: vscode.ViewColumn };
@@ -170,13 +169,7 @@ class Picker {
 
     quickPick.onDidChangeValue((v) => this.onValue(v));
     quickPick.onDidChangeActive((a) => this.onActive(a[0]));
-    quickPick.onDidAccept(() => {
-      if (this.editingFilter) {
-        this.saveFilter();
-        this.endFilterEdit();
-      } else if (this.normal) this.accept(false);
-      else this.setNormal(true);
-    });
+    quickPick.onDidAccept(() => (this.normal ? this.accept(false) : this.setNormal(true)));
     quickPick.onDidHide(() => this.onHide());
     quickPick.onDidTriggerButton((b) => {
       const { toggleName, filter } = b as { toggleName?: Toggle; filter?: FilterField };
@@ -197,7 +190,14 @@ class Picker {
   }
 
   close() {
-    this.quickPick.hide();
+    // While the include/exclude box is up the picker is already hidden, so hide() wouldn't fire onDidHide.
+    const box = this.filterBox;
+    if (box) {
+      this.filterBox = undefined;
+      vscode.commands.executeCommand("setContext", CTX_FILTER, false);
+      box.dispose();
+      this.onHide();
+    } else this.quickPick.hide();
   }
 
   // ---------- modes ----------
@@ -217,53 +217,59 @@ class Picker {
     this.search(this.query(), true);
   }
 
-  // The filter is edited in the search box itself, not in a second quick input: showing one would hide the
-  // picker, and switching between the two made keys and focus unreliable. While it's up, frozenQuery holds
-  // the query, there are no results (so the list's keys have nothing to act on), and leaving runs the search
-  // again with whatever filter is saved.
   editFilter(field: FilterField) {
-    if (this.editingFilter) {
-      this.saveFilter();
-      if (field === this.editingFilter) return this.endFilterEdit();
-    } else {
-      this.normalBeforeFilter = this.normal;
-      this.setNormal(false);
-      this.searchId++;
-      this.cancelGrep?.();
-      if (this.debounce) clearTimeout(this.debounce);
-      this.setItems([], false);
-      this.quickPick.busy = false;
-      this.quickPick.buttons = [];
-      this.quickPick.prompt = undefined;
-      vscode.commands.executeCommand("setContext", CTX_FILTER, true);
+    const open = this.filterBox;
+    if (open) {
+      this.saveFilter(open.value);
+      if (field === this.filterField) this.endFilterEdit();
+      else this.loadFilterField(open, field);
+      return;
     }
-    this.editingFilter = field;
-    this.quickPick.title = field === "include" ? "Files to include" : "Files to exclude";
-    this.quickPick.placeholder = "Folders, files or globs, comma-separated: src, ./docs, *.ts";
-    this.ignoreChange = true;
-    this.quickPick.value = fileFilters[field];
-    this.ignoreChange = false;
+    // Only one quick input can be up at a time, so the box hides the picker. `filterBox` keeps onHide from
+    // tearing the picker down, and dropping vscope.active stops the picker's keys (Esc → normal mode,
+    // Ctrl+J, the regex / case / word toggles...) from firing inside the box.
+    const box = vscode.window.createInputBox();
+    this.filterBox = box;
+    box.placeholder = "Folders, files or globs, comma-separated: src, ./docs, *.ts";
+    this.loadFilterField(box, field);
+    box.onDidAccept(() => {
+      this.saveFilter(box.value);
+      this.endFilterEdit();
+    });
+    // Esc is bound to vscope.closeFilter, so a hide that gets here means another quick input opened (Cmd+P)
+    // or focus moved away. Close the picker, as its own onHide does in those cases: showing it again would
+    // close the quick input that just opened. Also fires when endFilterEdit shows the picker over the box,
+    // and when close() disposes the box, both after filterBox is cleared.
+    box.onDidHide(() => this.filterBox === box && this.close());
+    vscode.commands.executeCommand("setContext", CTX_ACTIVE, false);
+    vscode.commands.executeCommand("setContext", CTX_FILTER, true);
+    box.show();
   }
 
-  private saveFilter() {
-    const field = this.editingFilter!;
-    const v = this.quickPick.value.trim();
-    if (v === fileFilters[field]) return;
-    fileFilters = { ...fileFilters, [field]: v };
+  private loadFilterField(box: vscode.InputBox, field: FilterField) {
+    this.filterField = field;
+    box.title = field === "include" ? "Files to include" : "Files to exclude";
+    box.value = fileFilters[field];
+  }
+
+  private saveFilter(value: string) {
+    const v = value.trim();
+    if (v === fileFilters[this.filterField]) return;
+    fileFilters = { ...fileFilters, [this.filterField]: v };
     workspaceState.update("vscope.fileFilters", fileFilters);
+    this.search(this.query(), true);
   }
 
   endFilterEdit() {
-    // vscope.closeFilter's keybinding can still fire in the moment between leaving the filter and its context
+    const box = this.filterBox;
+    // vscope.closeFilter's keybinding can still fire in the moment between the box closing and its context
     // key being cleared.
-    if (!this.editingFilter) return;
-    this.editingFilter = undefined;
+    if (!box) return;
+    this.filterBox = undefined;
     vscode.commands.executeCommand("setContext", CTX_FILTER, false);
-    this.ignoreChange = true;
-    this.quickPick.value = this.frozenQuery;
-    this.ignoreChange = false;
-    this.setNormal(this.normalBeforeFilter);
-    this.search(this.query(), true);
+    vscode.commands.executeCommand("setContext", CTX_ACTIVE, true);
+    this.quickPick.show();
+    box.dispose();
   }
 
   private updateChrome() {
@@ -300,7 +306,7 @@ class Picker {
   }
 
   private onValue(v: string) {
-    if (this.ignoreChange || this.editingFilter) return;
+    if (this.ignoreChange) return;
     if (!this.normal) {
       this.search(v.trim());
       return;
@@ -522,19 +528,15 @@ class Picker {
   }
 
   private query(): string {
-    return this.untrimmedQuery().trim();
-  }
-
-  private untrimmedQuery(): string {
-    return this.normal || this.editingFilter ? this.frozenQuery : this.quickPick.value;
+    return (this.normal ? this.frozenQuery : this.quickPick.value).trim();
   }
 
   private saveLast() {
-    last = { query: this.untrimmedQuery(), index: Math.max(0, this.activeIndex()) };
+    last = { query: this.normal ? this.frozenQuery : this.quickPick.value, index: Math.max(0, this.activeIndex()) };
   }
 
   private async onHide() {
-    if (this.closed) return;
+    if (this.closed || this.filterBox) return;
     this.closed = true;
     if (!this.accepted) this.saveLast();
     this.cancelGrep?.();
@@ -542,7 +544,6 @@ class Picker {
     if (this.previewTimer) clearTimeout(this.previewTimer);
     vscode.commands.executeCommand("setContext", CTX_ACTIVE, false);
     vscode.commands.executeCommand("setContext", CTX_NORMAL, false);
-    vscode.commands.executeCommand("setContext", CTX_FILTER, false);
     for (const ed of vscode.window.visibleTextEditors) {
       ed.setDecorations(lineHighlight, []);
       ed.setDecorations(matchHighlight, []);

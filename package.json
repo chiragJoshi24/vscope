@@ -82,7 +82,7 @@
       },
       {
         "command": "vscope.closeFilter",
-        "title": "Scope (picker): Leave Files to Include / Exclude"
+        "title": "Scope (picker): Close Files to Include / Exclude"
       }
     ],
     "keybindings": [
@@ -94,12 +94,12 @@
       {
         "key": "escape",
         "command": "vscope.normalMode",
-        "when": "vscope.active && inQuickOpen && !vscope.normalMode && !vscope.editingFilter"
+        "when": "vscope.active && inQuickOpen && !vscope.normalMode"
       },
       {
         "key": "escape",
         "command": "vscope.cancel",
-        "when": "vscope.active && inQuickOpen && vscope.normalMode && !vscope.editingFilter"
+        "when": "vscope.active && inQuickOpen && vscope.normalMode"
       },
       {
         "key": "escape",
@@ -170,31 +170,31 @@
         "key": "alt+r",
         "mac": "ctrl+r",
         "command": "vscope.toggleRegex",
-        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
+        "when": "vscope.active && inQuickOpen"
       },
       {
         "key": "alt+c",
         "mac": "ctrl+c",
         "command": "vscope.toggleMatchCase",
-        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
+        "when": "vscope.active && inQuickOpen"
       },
       {
         "key": "alt+w",
         "mac": "ctrl+w",
         "command": "vscope.toggleWholeWord",
-        "when": "vscope.active && inQuickOpen && !vscope.editingFilter"
+        "when": "vscope.active && inQuickOpen"
       },
       {
         "key": "alt+i",
         "mac": "ctrl+i",
         "command": "vscope.editInclude",
-        "when": "vscope.active && inQuickOpen"
+        "when": "inQuickOpen && (vscope.active || vscope.editingFilter)"
       },
       {
         "key": "alt+e",
         "mac": "ctrl+e",
         "command": "vscope.editExclude",
-        "when": "vscope.active && inQuickOpen"
+        "when": "inQuickOpen && (vscope.active || vscope.editingFilter)"
       }
     ],
     "configuration": {
