@@ -45,7 +45,7 @@ export function activate(context: vscode.ExtensionContext) {
     "ripgrep-universal",
     "bin",
     `${process.platform}-${process.arch}`,
-    "rg",
+    process.platform === "win32" ? "rg.exe" : "rg",
   );
   globalState = context.globalState;
   toggles = globalState.get("vscope.toggles", { regex: false, matchCase: false, wholeWord: false });
