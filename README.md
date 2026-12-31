@@ -1,4 +1,4 @@
-# Scope
+# Scope Live Grep
 
 Telescope-style live grep for VS Code. It runs in VS Code's own picker (like the
 Command Palette) and adds Vim-style insert and normal modes. The highlighted result previews in the
@@ -11,7 +11,7 @@ Searching is done by the ripgrep binary that ships with VS Code, so there is not
 
 ## Install
 
-Search for **Scope** (`chiragjoshi24.scope-live-grep`) in the Extensions view, or:
+Search for **Scope Live Grep** (`chiragjoshi24.scope-live-grep`) in the Extensions view, or:
 
 ```bash
 code --install-extension chiragjoshi24.scope-live-grep
